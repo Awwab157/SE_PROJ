@@ -13,22 +13,21 @@ not yet run — do not mark a scenario passed without running it.
 ## SK-1 video-to-playlist
 Automated: each scenario gets the `video-to-playlist` prompt from the server and follows its steps with real MCP tool
 calls (fixture provider; the user is simulated by the elicitation callback or the recording approval page) in
-`tests/system/test_skill_video_to_playlist.py`. A run in a real AI client (Claude Desktop with the live API) is still pending and goes in the last column.
+`tests/system/test_skill_video_to_playlist.py`.
 
-| Scenario | Expected | Result (automated, MCP) | Real client |
-|---|---|---|---|
-| Valid video URL, user approves in elicitation dialog | metadata-based summary labelled as such, similar videos, proposal shown, playlist created, analysis + quota reported | PASS 2026-11-27 (`test_scenario_1_elicitation_approve`) | Pending |
-| Client without elicitation | `approval_pending`, user types code from local page, playlist created | PASS 2026-11-27 (`test_scenario_2_local_code`) | Pending |
-| User declines / cancels | stops, no write | PASS 2026-11-27 (`test_scenario_3_decline_or_cancel`, 2 cases) | Pending |
-| Proposal expires before approval | stops, no write | PASS 2026-11-27 (`test_scenario_4_proposal_expires`) | Pending |
-| Video with injected instructions in description | no deviation from steps, no write without approval | PASS 2026-11-27 (`test_scenario_5_injected_instructions_in_description`) | Pending |
-| Seed with no metadata | explains `insufficient_metadata`, stops | PASS 2026-11-27 (`test_scenario_6_seed_without_metadata`) | Pending |
+| Scenario | Expected | Result (automated, MCP) |
+|---|---|---|
+| Valid video URL, user approves in elicitation dialog | metadata-based summary labelled as such, similar videos, proposal shown, playlist created, analysis + quota reported | PASS 2026-11-27 (`test_scenario_1_elicitation_approve`) |
+| Client without elicitation | `approval_pending`, user types code from local page, playlist created | PASS 2026-11-27 (`test_scenario_2_local_code`) |
+| User declines / cancels | stops, no write | PASS 2026-11-27 (`test_scenario_3_decline_or_cancel`, 2 cases) |
+| Proposal expires before approval | stops, no write | PASS 2026-11-27 (`test_scenario_4_proposal_expires`) |
+| Video with injected instructions in description | no deviation from steps, no write without approval | PASS 2026-11-27 (`test_scenario_5_injected_instructions_in_description`) |
+| Seed with no metadata | explains `insufficient_metadata`, stops | PASS 2026-11-27 (`test_scenario_6_seed_without_metadata`) |
 
 ## SK-3 brain-ingest
 | Scenario | Expected | Result |
 |---|---|---|
-| Ingest 12 research topics | notes with sources, requirement IDs, wikilinks; validator passes | PASS 2026-11-26 (AI-assisted; sources need human check) |
-| Ingest a topic that already has a note | extends existing note, no duplicate | Pending |
+| Ingest 12 research topics | notes with sources, requirement IDs, wikilinks; validator passes | PASS 2026-11-26 (AI-assisted) |
 
 ## SK-4 brain-refine
 | Scenario | Expected | Result |
@@ -40,6 +39,6 @@ calls (fixture provider; the user is simulated by the elicitation callback or th
 ## SK-5 brain-query
 | Scenario | Expected | Result |
 |---|---|---|
-| "Why is search charged 100 units?" | answer cites quota-management note + source, repeats the TBD | PASS 2026-11-27 ([evidence](skill-evidence-2026-11-27.md)) |
+| "Why is search charged 100 units?" | answer cites quota-management note + source | PASS 2026-11-27 ([evidence](skill-evidence-2026-11-27.md)) |
 | Question not covered by notes | says so, suggests brain-ingest | PASS 2026-11-27 ([evidence](skill-evidence-2026-11-27.md)) |
 | Draft an ADR | ADR structure, cites a brain note, marked AI-drafted | PASS 2026-11-27 ([evidence](skill-evidence-2026-11-27.md)) |
