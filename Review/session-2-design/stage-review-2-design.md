@@ -21,9 +21,5 @@ Implementation details of the build phases are in [[phase-review-implementation]
 - Agent Skills are served as MCP prompts, not tools or resources (FR-8.5); see [[agent-skills-format]].
 - Decisions are ADRs 0001–0005 (runtime, confirmation, quota, similarity, storage).
 
-## Open items
-- Human check of the design PDF against the code and of the AI-run skill evaluations.
-- Rebuild the PDF after every design or ADR change (needs internet for the two rendering libraries).
-
 ## Links
 - [[ai-session-2026-11-27-design-docs]] · [[stage-review-1-requirements]] · [[stage-review-3-testing-ci]] · [[mcp-servers-tools-and-resources]]
