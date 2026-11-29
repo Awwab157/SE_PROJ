@@ -152,4 +152,3 @@ removed. `clear_cache` removes cached data only.
 | Windows 11 | 3.13 | Tested locally (offline suite, `local-check`, stdio server) |
 | Ubuntu (GitHub Actions) | 3.11, 3.12 | In CI matrix |
 | Windows (GitHub Actions) | 3.11, 3.12 | In CI matrix |
-| macOS | — | Not yet tested (TBD) |
