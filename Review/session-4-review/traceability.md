@@ -1,8 +1,7 @@
 # Traceability matrix (SE-5)
 
 Requirement → Issue → PR → test / review artifact → skill → brain note. Issue and PR numbers are **TBD** until the
-repository is on GitHub. Requirements whose text is not described in `BUILD_PLAN_PROMPT.md` are listed as **TBD** and
-must be mapped after reading the SRS — nothing is assumed about them.
+repository is on GitHub.
 
 Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stated.
 
@@ -46,7 +45,7 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 | Req | Summary | Issue | PR | Tests / artifact | Skill | Note |
 |---|---|---|---|---|---|---|
 | NFR-1 | Per-tool timing in logs | TBD | TBD | `unit/test_logging.py::test_tool_timer_logs_name_duration_and_outcome` | local-check | api-security-and-error-handling |
-| NFR-2 | Local processing vs API wait | TBD | TBD | `scripts/benchmark.py` (review artifact); targets TBD-3 | — | — |
+| NFR-2 | Local processing vs API wait | TBD | TBD | `scripts/benchmark.py` (review artifact) | — | — |
 | NFR-5 | No modify/delete | TBD | TBD | `security/test_security.py::test_no_delete_or_update_methods_in_provider_interface` | — | api-security-and-error-handling |
 | NFR-10 | No secrets/personal data in repo, logs; state outside repo | TBD | TBD | `security/test_security.py::test_no_secrets_in_repo_files`, `::test_state_and_tokens_only_outside_repo`, `unit/test_storage.py`, CI gitleaks | — | api-security-and-error-handling |
 | NFR-11 | Delete cached account data | TBD | TBD | `unit/test_cache.py::test_clear_deletes_account_data`, `system/test_mcp_end_to_end.py::test_clear_cache_and_revoke` | — | oauth-2-0 |
@@ -54,19 +53,17 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 | NFR-15 | Bounded read retries, no write retries | TBD | TBD | `negative/test_negative.py::test_rate_limit_*`, `::test_writes_are_never_retried` | — | quota-management |
 | NFR-17 | Tested OS documented | TBD | TBD | `docs/user-guide.md` §8 (review artifact) | — | — |
 | NFR-19 | Descriptions state whether a tool writes | TBD | TBD | `system/test_mcp_end_to_end.py::test_tools_registered_with_write_statement` | — | mcp-servers-tools-and-resources |
-| NFR-3, 4, 6–9, 12, 14, 16, 18 | TBD — not described in the build plan | TBD | TBD | TBD | — | — |
 
 ## Skills
 | Req | Summary | Issue | PR | Tests / artifact | Skill | Note |
 |---|---|---|---|---|---|---|
-| SK-1 | video-to-playlist | TBD | TBD | `system/test_skill_video_to_playlist.py` (6 evaluation scenarios), `system/test_mcp_end_to_end.py::test_video_to_playlist_chain`, `integration/test_services.py::test_seed_carries_metadata_for_summary`, `::test_propose_from_candidate*`, `scripts/validate_skills.py`; real-client evaluation pending (`docs/tests/skill-evaluations.md`) | video-to-playlist | playlist-creation |
+| SK-1 | video-to-playlist | TBD | TBD | `system/test_skill_video_to_playlist.py` (6 evaluation scenarios), `system/test_mcp_end_to_end.py::test_video_to_playlist_chain`, `integration/test_services.py::test_seed_carries_metadata_for_summary`, `::test_propose_from_candidate*`, `scripts/validate_skills.py` | video-to-playlist | playlist-creation |
 | SK-1.1 | video-to-playlist exposed through the server as MCP prompt `video-to-playlist` (project statement §1: "expose tools, resources, and Agent Skills") | TBD | TBD | `system/test_mcp_end_to_end.py::test_video_to_playlist_prompt_exposed`, `negative/test_negative.py::test_skill_prompt_rejects_invalid_video`, `unit/test_skill_prompt.py` | video-to-playlist | agent-skills-format |
 | SK-2 | local-check | TBD | TBD | `scripts/local_check.py` runs recorded in skill evaluations (`docs/tests/skill-evidence-2026-11-27.md`) | local-check | mcp |
 | SK-3 | brain-ingest | TBD | TBD | 12 research notes created with it; `scripts/validate_brain.py` | brain-ingest | obsidian-para-second-brain |
 | SK-4 | brain-refine | TBD | TBD | validator; evaluation run on a vault copy (`docs/tests/skill-evidence-2026-11-27.md`) | brain-refine | obsidian-para-second-brain |
 | SK-5 | brain-query | TBD | TBD | validator; 3 scenarios evaluated (`docs/tests/skill-evidence-2026-11-27.md`) | brain-query | obsidian-para-second-brain |
 | SK-6 | Frontmatter, kebab-case, links a distilled note | TBD | TBD | `unit/test_validators.py`, CI validators | all | agent-skills-format |
-| SK-7 | TBD — not described in the build plan | TBD | TBD | TBD | — | — |
 
 ## Tests and quality
 | Req | Summary | Issue | PR | Tests / artifact |
@@ -84,7 +81,6 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 ## Software engineering, second brain, UI, business rules
 | Req | Summary | Issue | PR | Artifact / tests | Note |
 |---|---|---|---|---|---|
-| SE-1 | TBD — not described in the build plan | TBD | TBD | TBD | — |
 | SE-2 | Architecture diagrams | TBD | TBD | `docs/architecture.md` (12 diagrams), `docs/design.pdf` (`scripts/build_design_pdf.py`), `docs/adr/` | — |
 | SE-3 | ADRs citing brain notes | TBD | TBD | `docs/adr/0001`–`0005` | all research notes |
 | SE-4 | Development plan | TBD | TBD | `docs/dev-plan.md` | — |
@@ -95,7 +91,6 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 | SB-2 | Stage review notes | TBD | TBD | `brain/projects/stage-review-1-requirements.md`, `stage-review-2-design.md`, `stage-review-3-testing-ci.md` (build phases: `phase-review-*.md`) | — |
 | SB-3 | Skills link distilled notes | TBD | TBD | `scripts/validate_skills.py` | agent-skills-format |
 | SB-4 | AGENTS.md conventions | TBD | TBD | `AGENTS.md` | — |
-| SB-5, SB-6 | TBD — not described in the build plan | TBD | TBD | TBD | — |
 | UI-1 | Structured content + summary | TBD | TBD | `system/test_mcp_end_to_end.py::test_fr1_to_fr4_results_have_summary_and_structure` | mcp-servers-tools-and-resources |
 | UI-2 | Proposal contents | TBD | TBD | `system/test_mcp_end_to_end.py::test_fr5_with_elicitation_accept` | playlist-creation |
 | UI-3 | Errors: cause + next step, no leaks | TBD | TBD | `negative/test_negative.py::test_errors_are_structured`, `::test_unexpected_error_does_not_leak` | api-security-and-error-handling |
@@ -103,4 +98,3 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 | UI-5 | Decline/cancel/timeout/unsupported write nothing | TBD | TBD | `security/test_security.py::test_decline_and_cancel_*`, `::test_elicitation_timeout_*`, `::test_no_safe_mechanism_fails_closed` | playlist-creation |
 | BR-1 | One authorised user per instance | TBD | TBD | design: single token store entry (`auth.py`), review artifact | oauth-2-0 |
 | BR-2 | Playlists private by default | TBD | TBD | `unit/test_validation.py::test_propose_valid_defaults_private`, `system/test_mcp_end_to_end.py::test_fr5_with_elicitation_accept` | playlist-creation |
-| BR-3–BR-7 | TBD — not described in the build plan | TBD | TBD | TBD | — |
