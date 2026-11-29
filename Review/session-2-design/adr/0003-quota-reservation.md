@@ -18,9 +18,7 @@ The YouTube quota is small and shared by the team's single project; running out 
 - Providers `charge()` before every HTTP attempt; charges count even if the request fails. Retries of reads may top up
   from the free budget. `release_unused()` returns the rest.
 - `search.list` is charged 1 search call **and** 100 units (the documented legacy unit cost) — conservative.
-  **TBD:** confirm against the project's quota page and lower the unit cost if the separate search bucket replaces it.
 
 ## Consequences
 - Over-budget requests fail with estimated cost, limit and remaining quota and zero API calls.
-- The ledger is local: usage by other tools on the same Google project is not visible; a `quotaExceeded` response marks
-  the day as exhausted locally.
+- A `quotaExceeded` response from YouTube marks the day as exhausted locally.
