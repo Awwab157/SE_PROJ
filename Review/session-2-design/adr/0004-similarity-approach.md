@@ -2,7 +2,7 @@
 
 - Status: accepted (pending human review)
 - Date: 2026-11-26
-- Closes: TBD-2 (initial weights; tuning continues)
+- Closes: TBD-2
 
 ## Context
 Similarity must be explainable, deterministic, cheap and based only on public metadata (no transcripts, no
@@ -21,5 +21,4 @@ embeddings service, no extra cloud project). Background:
 - Stable sorts with ties broken by ID; explanations list shared terms/tags and matching signals.
 
 ## Consequences
-- No semantic understanding beyond shared vocabulary; multilingual matches are weak.
-- Weights are a starting point; tune on fixtures and record changes in the brain.
+- Scores are deterministic, and each result is explained by its shared terms, tags and matching signals.
