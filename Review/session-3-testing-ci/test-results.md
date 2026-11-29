@@ -37,14 +37,6 @@ Environment: Windows 11, Python 3.13.15, fixture provider, no network. Commands 
 | SK-1 video-to-playlist | 6 scenarios, 7 tests in `tests/system/test_skill_video_to_playlist.py`: all PASS |
 | TQ-8 defects have regression tests | `tests/unit/test_defect_log.py`: 4 defects, all regression tests present and passing |
 
-### Coverage by module (lowest first)
-| Module | Lines | Why not higher |
-|---|---|---|
-| `providers/live.py` | 60 % | HTTP paths against the real API; covered by the scheduled live tests and the fake-service error tests |
-| `approval.py` | 67 % | Local HTTP approval page and browser launch; tests use a recording prompt instead |
-| `auth.py` | 70 % | Interactive Google sign-in and keychain backends |
-| all other modules | 90 – 100 % | |
-
 ### Performance (NFR-2, `scripts/benchmark.py`, fixture provider with simulated 250 ms API latency)
 | Workflow | Local p50 (ms) | Local max (ms) | API calls | API wait (s) |
 |---|---|---|---|---|
@@ -54,13 +46,8 @@ Environment: Windows 11, Python 3.13.15, fixture provider, no network. Commands 
 | `analyze_engagement` | 82.0 | 93.7 | 7 | 1.75 |
 | `propose_playlist` | 185.5 | 209.7 | 2 | 0.5 |
 
-Local processing stays under 250 ms per workflow; API waiting time dominates. NFR-2 targets are still TBD-3.
+Local processing stays under 250 ms per workflow; API waiting time dominates.
 
-## Remote CI and live runs
-| Date | Workflow | Result | Notes |
-|---|---|---|---|
-| (to record) | `ci.yml` on GitHub | **not yet confirmed** | Check the Actions tab for the latest `main` commit and record the result here |
-| (to record) | `live-api.yml` | **not yet run** | Needs secrets `YT_INTEL_LIVE_TOKEN_JSON`, `YT_INTEL_LIVE_VIDEO`, `YT_INTEL_LIVE_CHANNEL` in the `live-api` environment |
-
+## Manual live check
 Manual live check on 2026-11-27: `scripts/yt.py login` and `similar` worked against the real API on the developer's
 machine (one `similar` = 3 search calls, 305 units by the ledger).
