@@ -20,6 +20,5 @@ Background: [Playlist Creation](../../brain/resources/playlist-creation.md),
 - Bare `confirmation=true`, free text or a wrong/reused code never writes. No tool, resource, log or error contains the code.
 
 ## Consequences
-- Works in clients without elicitation, at the cost of a browser round-trip.
-- Headless/remote setups cannot create playlists unless the client supports elicitation — accepted as the safe default.
+- Works in clients without elicitation, through a local browser page.
 - Tests act as the human through a recording prompt and grep every output for the code.
