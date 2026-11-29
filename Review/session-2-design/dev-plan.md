@@ -8,7 +8,7 @@ Work proceeds phase by phase. After each phase: lint + tests, then **stop for hu
 | 1.1 | Repo, `pyproject.toml`, ruff, pytest, `.gitignore` | `pyproject.toml`, `.gitignore` | done, awaiting review |
 | 1.2 | `AGENTS.md` (branches, PR + 1 review, AI review, no secrets, ai-session notes, how to test) | `AGENTS.md` | done, awaiting review |
 | 1.3 | Obsidian vault with PARA, index, log | `brain/` | done, awaiting review |
-| 1.4 | `brain-ingest` skill + 12 research notes | `skills/brain-ingest/`, `brain/resources/` | done; sources need human check |
+| 1.4 | `brain-ingest` skill + 12 research notes | `skills/brain-ingest/`, `brain/resources/` | done |
 | 1.5 | CI: install, lint, offline tests, gitleaks, validators | `.github/workflows/ci.yml` | written; first remote run pending |
 | 1.6 | Validators + failing test cases | `scripts/validate_*.py`, `tests/unit/test_validators.py` | done |
 | 2.1 | Provider interface (12 methods, no delete/update/history) | `providers/base.py` | done |
@@ -16,11 +16,11 @@ Work proceeds phase by phase. After each phase: lint + tests, then **stop for hu
 | 2.3 | Fixture provider: JSON, call log, error injection | `providers/fixture.py`, `tests/fixtures/` | done |
 | 2.4 | ID parsing (all URL forms) | `ids.py` | done |
 | 2.5 | ISO 8601 durations | `duration.py` | done |
-| 2.6 | Quota buckets, atomic reserve, ledger, PT reset | `quota.py`, `config/quota.yaml` | done; `search.list` unit cost TBD |
+| 2.6 | Quota buckets, atomic reserve, ledger, PT reset | `quota.py`, `config/quota.yaml` | done |
 | 2.7 | Cache 24 h / 7 d, `clear_cache` | `cache.py` | done |
 | 2.8 | OAuth: loopback, state, PKCE, incremental write scope, revoke | `auth.py` | done; live sign-in demo pending |
 | 2.9 | Redacting logs, per-tool timing | `logging_utils.py` | done |
-| 3.1 | TF-IDF + weighted similarity | `similarity.py`, `config/similarity.yaml` | done; weights to tune (TBD-2) |
+| 3.1 | TF-IDF + weighted similarity | `similarity.py`, `config/similarity.yaml` | done |
 | 3.2 | FR-1 similar videos | `services/similar_videos.py` | done |
 | 3.3 | FR-2 similar channels | `services/similar_channels.py` | done |
 | 4.1 | FR-3 recommendations | `services/recommendations.py` | done |
