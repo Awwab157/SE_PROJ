@@ -21,4 +21,3 @@ libraries, and compute text similarity. Background: [MCP](../../brain/resources/
 - Logs must go to stderr (stdout is the transport).
 - In-process tests use `mcp.Client(server, mode="legacy")`, which supports elicitation; the default "auto" mode in-process
   has no back-channel for server-initiated requests.
-- A future SDK v3 may need migration work; the pin makes that explicit.
