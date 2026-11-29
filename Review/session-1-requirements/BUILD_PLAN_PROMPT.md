@@ -172,4 +172,4 @@ All CI tests use the fixture provider; no network.
 - Quota is a hard limit per bucket; reject before the first call.
 
 ## 4. Definition of done
-CI green (lint, tests, secret scan, skill + brain validators); every FR/NFR/SK/TQ row in `docs/traceability.md` maps to at least one passing test or review artifact; `local-check` passes on a team machine; live demo of FR-1..FR-5 and `video-to-playlist` in the chosen MCP client.
+CI green (lint, tests, secret scan, skill + brain validators); every FR/NFR/SK/TQ row in `docs/traceability.md` maps to at least one passing test or review artifact; `local-check` passes on a team machine; live demo of FR-1..FR-5 and `video-to-playlist` in the chosen MCP clients.
