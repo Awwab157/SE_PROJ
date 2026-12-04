@@ -23,3 +23,17 @@ Map of content for the team's second brain (PARA). Start here.
 
 ## Inbox
 - Unprocessed captures go to `inbox/`; run `brain-refine` to file them.
+
+## How the vault and the skills fit together
+```mermaid
+flowchart LR
+    ingest["brain-ingest (SK-3)"] -- "new research note" --> inbox["brain/inbox"]
+    ingest --> res["brain/resources"]
+    refine["brain-refine (SK-4)"] -- "PARA moves, merge duplicates, fix links" --> res
+    refine --> archive["brain/archive"]
+    query["brain-query (SK-5)"] -- "cited answers, ADR / SRS drafts" --> docs["docs/adr, SRS"]
+    res --> query
+    idx["brain/index.md + log.md"] --- res
+    v2p["video-to-playlist (SK-1)"] -- "MCP prompt" --> server["MCP server"]
+    lc["local-check (SK-2)"] -- "build, test, start, call, stop" --> server
+```

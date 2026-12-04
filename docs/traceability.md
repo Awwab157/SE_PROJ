@@ -85,7 +85,7 @@ Test paths are relative to `tests/`. Notes are in `brain/resources/` unless stat
 | Req | Summary | Issue | PR | Artifact / tests | Note |
 |---|---|---|---|---|---|
 | SE-1 | TBD — not described in the build plan | #18 | — | TBD | — |
-| SE-2 | Architecture diagrams | #12 | direct: `093b0b0` | `docs/architecture.md` (12 diagrams), `docs/design.pdf` (`scripts/build_design_pdf.py`), `docs/adr/` | — |
+| SE-2 | Architecture diagrams | #12 | direct: `093b0b0` | `docs/architecture.md` and `docs/design.pdf` (system design, 11 UML/ER diagrams; `scripts/build_design_pdf.py`), `docs/adr/` | — |
 | SE-3 | ADRs citing brain notes | #12 | direct: initial build | `docs/adr/0001`–`0005` | all research notes |
 | SE-4 | Development plan | #11 | direct: initial build | `docs/dev-plan.md` | — |
 | SE-5 | Traceability | #30 | #31 | this file | — |

@@ -24,6 +24,21 @@ Plan for testing the YouTube Video Intelligence MCP Server continuously. Results
 | Performance | `scripts/benchmark.py` | Local processing time vs. API wait per workflow | NFR-2 |
 | Skill evaluations | `tests/system/test_skill_video_to_playlist.py`, `docs/tests/skill-evidence-*.md` | Agent Skills against fixed scenarios | TQ-7 |
 
+The suites and what they exercise (moved here from the design document):
+
+```mermaid
+flowchart LR
+    unit["unit<br/>ids, duration, similarity, quota, playlist logic, validation"] --> svc
+    integ["integration<br/>services + FixtureProvider, quota + proposals"] --> svc
+    sys["system<br/>in-process MCP Client: FR-1..FR-5, skill chain, prompt"] --> mcp
+    neg["negative<br/>bad IDs, private/deleted, quotaExceeded, signup, expired token, rate limit"] --> mcp
+    sec["security<br/>scopes, secrets, injection, approval bypass"] --> mcp
+    live["live (scheduled)<br/>real API, fixed budget"] --> realapi
+    mcp["MCP server"] --> svc["services"]
+    svc --> fx["FixtureProvider<br/>synthetic JSON"]
+    realapi["LiveProvider"] --> yt[("YouTube API")]
+```
+
 ## 3. Test data
 - **Fixtures only** in CI: synthetic JSON in `tests/fixtures/` (videos, channels, account, categories). No real user
   data, tokens or IDs of real accounts (checked by `tests/security/test_security.py`).

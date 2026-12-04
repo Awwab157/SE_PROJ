@@ -1,18 +1,19 @@
-"""Build docs/design.pdf from docs/architecture.md and docs/adr/*.md (SE-2).
+"""Build docs/design.pdf, the system architecture and design document, from docs/architecture.md (SE-2).
 
 The Markdown and the Mermaid diagrams are rendered by a headless Chromium browser (Microsoft Edge or Google Chrome),
 using marked and mermaid from the jsDelivr CDN, so the machine needs one of those browsers and internet access.
 No project data is sent anywhere: the page is a local file and only the two libraries are downloaded.
 
-    python scripts/build_design_pdf.py              # writes docs/design.pdf
+    python scripts/build_design_pdf.py                   # writes docs/design.pdf
     python scripts/build_design_pdf.py --html out.html   # also keep the intermediate HTML
 
-Run it after every change to docs/architecture.md or docs/adr/.
+Run it after every change to docs/architecture.md. Decision records stay in docs/adr/ and are not part of the PDF.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import shutil
@@ -24,9 +25,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
+SOURCE = DOCS / "architecture.md"
 OUTPUT = DOCS / "design.pdf"
 MARKED = "https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"
 MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"
+
+PRODUCT = "YouTube Video Intelligence MCP Server"
+SUBTITLE = "System Architecture and Design"
+VERSION = "1.0"
+TITLE = f"{PRODUCT} — {SUBTITLE}"
 
 BROWSERS = [
     os.environ.get("YT_INTEL_BROWSER", ""),
@@ -42,26 +49,64 @@ BROWSERS = [
 ]
 
 CSS = """
-@page { size: A4; margin: 16mm 14mm 18mm 14mm; }
-body { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #1d2330; }
-h1 { font-size: 20pt; color: #17324d; border-bottom: 2px solid #2f6690; padding-bottom: 4px; }
-h2 { font-size: 14pt; color: #17324d; margin-top: 18px; border-bottom: 1px solid #d0d7e2; padding-bottom: 2px; }
-h3 { font-size: 11.5pt; color: #2f6690; }
-h1, h2, h3 { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 8.6pt; page-break-inside: auto; }
-tr { page-break-inside: avoid; }
-th, td { border: 1px solid #c9d1dc; padding: 3px 6px; vertical-align: top; text-align: left; }
-th { background: #eef2f7; }
-code { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; background: #f2f4f7; padding: 0 2px; }
-pre:not(.mermaid) { background: #f6f8fa; padding: 6px; font-size: 8.4pt; white-space: pre-wrap; }
-.mermaid { text-align: center; margin: 10px 0; page-break-inside: avoid; }
-.mermaid svg { max-width: 100% !important; height: auto; }
-a { color: #2f6690; text-decoration: none; }
-.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; text-align: center; }
-.cover h1 { border: none; font-size: 28pt; }
-.cover p { font-size: 12pt; color: #4a5568; }
-.section { page-break-before: always; }
-.toc li { margin: 2px 0; }
+@page {
+  size: A4;
+  margin: 22mm 20mm 20mm 20mm;
+  @top-left { content: "__PRODUCT__"; font: 8pt Cambria, Georgia, serif; color: #666; vertical-align: bottom;
+              padding-bottom: 3mm; border-bottom: 0.4pt solid #999; }
+  @top-right { content: "__SUBTITLE__"; font: 8pt Cambria, Georgia, serif; color: #666; vertical-align: bottom;
+               padding-bottom: 3mm; border-bottom: 0.4pt solid #999; }
+  @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 8pt Cambria, Georgia, serif;
+                   color: #666; }
+}
+@page :first {
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+  @bottom-center { content: none; }
+}
+html { font-family: Cambria, "Book Antiqua", Georgia, serif; font-size: 10.5pt; line-height: 1.42; color: #1a1a1a; }
+body { margin: 0; }
+p, li { text-align: justify; hyphens: auto; }
+p { margin: 0 0 6pt; orphans: 3; widows: 3; }
+ul { margin: 0 0 6pt; padding-left: 16pt; }
+li { margin: 0 0 3pt; }
+h1, h2, h3 { font-family: Cambria, Georgia, serif; color: #111; break-after: avoid; page-break-after: avoid; }
+#content > h1 { display: none; }
+h2 { font-size: 14pt; margin: 20pt 0 8pt; padding-bottom: 3pt; border-bottom: 0.6pt solid #444; }
+h3 { font-size: 11.5pt; margin: 14pt 0 6pt; font-style: italic; font-weight: 600; }
+h2.major { break-before: page; page-break-before: always; margin-top: 0; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 12pt; font-size: 8.8pt; line-height: 1.3; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+th, td { border: 0.5pt solid #9a9a9a; padding: 3pt 5pt; vertical-align: top; text-align: left; }
+th { background: #ececec; font-weight: 600; }
+td p, th p { text-align: left; margin: 0; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 0.86em; }
+a { color: inherit; text-decoration: none; }
+strong { font-weight: 600; }
+figure { margin: 10pt 0 14pt; break-inside: avoid; page-break-inside: avoid; text-align: center; }
+figure .mermaid { margin: 0; background: none; }
+figure svg { max-width: 100% !important; height: auto; }
+figure.tall svg { max-height: 226mm; width: auto !important; }
+figcaption { font-size: 9pt; font-style: italic; color: #333; margin-top: 6pt; }
+figcaption b { font-style: normal; font-weight: 600; }
+
+.cover { height: 247mm; display: flex; flex-direction: column; justify-content: space-between;
+         break-after: page; page-break-after: always; }
+.cover .top { margin-top: 60mm; border-top: 1.2pt solid #111; border-bottom: 0.5pt solid #111; padding: 14pt 0; }
+.cover .product { font-size: 26pt; line-height: 1.15; margin: 0 0 10pt; font-weight: 600; text-align: left; }
+.cover .subtitle { font-size: 16pt; margin: 0; color: #333; text-align: left; }
+.cover table { width: auto; font-size: 10.5pt; margin: 0; }
+.cover td { border: none; padding: 2pt 18pt 2pt 0; }
+.cover td:first-child { color: #555; }
+
+.toc { break-after: page; page-break-after: always; }
+.toc h2 { border-bottom: 0.6pt solid #444; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc li { text-align: left; margin: 0; padding: 1.2pt 0; }
+.toc li.l2 { font-weight: 600; margin-top: 3pt; }
+.toc li.l3 { padding-left: 22pt; font-size: 9.8pt; color: #333; }
+.toc .figs { margin-top: 6pt; }
 """
 
 SCRIPT = """
@@ -72,17 +117,72 @@ renderer.code = (code, lang) => lang === 'mermaid'
   ? '<pre class="mermaid">' + code.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>'
   : baseCode(code, lang);
 const root = document.getElementById('content');
-for (const doc of DOCS) {
-  const div = document.createElement('div');
-  div.className = 'section';
-  div.innerHTML = marked.parse(doc.markdown, { renderer });
-  root.appendChild(div);
-}
-mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict',
-  flowchart: { useMaxWidth: true }, sequence: { useMaxWidth: true } });
+root.innerHTML = marked.parse(SOURCE, { renderer });
+
+// Figures: wrap each diagram with the "*Figure: ...*" line that follows it and number them.
+const figures = [];
+root.querySelectorAll('pre.mermaid').forEach((pre) => {
+  const fig = document.createElement('figure');
+  pre.replaceWith(fig);
+  fig.appendChild(pre);
+  const next = fig.nextElementSibling;
+  if (next && next.tagName === 'P' && next.children.length === 1 && next.firstElementChild.tagName === 'EM'
+      && next.textContent.trim().startsWith('Figure:')) {
+    const n = figures.length + 1;
+    const text = next.textContent.trim().replace(/^Figure:\\s*/, '');
+    const cap = document.createElement('figcaption');
+    cap.innerHTML = '<b>Figure ' + n + '.</b> ' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    fig.appendChild(cap);
+    next.remove();
+    figures.push(text);
+  }
+  if (/^\\s*(sequenceDiagram|erDiagram|stateDiagram)/.test(pre.textContent)) fig.classList.add('tall');
+});
+
+// Major sections start on a new page.
+const MAJOR = ['3.', '8.'];
+root.querySelectorAll('h2').forEach((h) => {
+  if (MAJOR.some((m) => h.textContent.trim().startsWith(m + ' '))) h.classList.add('major');
+});
+
+// Contents.
+const toc = document.getElementById('toc-list');
+root.querySelectorAll('h2, h3').forEach((h) => {
+  const li = document.createElement('li');
+  li.className = h.tagName === 'H2' ? 'l2' : 'l3';
+  li.textContent = h.textContent;
+  toc.appendChild(li);
+});
+const figList = document.getElementById('fig-list');
+figures.forEach((f, i) => {
+  const li = document.createElement('li');
+  li.className = 'l3';
+  li.textContent = 'Figure ' + (i + 1) + '. ' + f;
+  figList.appendChild(li);
+});
+
+const FONT = 'Cambria, Georgia, serif';
+mermaid.initialize({
+  startOnLoad: false, theme: 'base', securityLevel: 'strict', fontFamily: FONT,
+  themeVariables: {
+    fontFamily: FONT, fontSize: '14px',
+    primaryColor: '#f4f4f4', primaryBorderColor: '#333333', primaryTextColor: '#111111',
+    secondaryColor: '#ffffff', tertiaryColor: '#fafafa', lineColor: '#333333', textColor: '#111111',
+    clusterBkg: '#fbfbfb', clusterBorder: '#888888', edgeLabelBackground: '#ffffff',
+    actorBkg: '#f4f4f4', actorBorder: '#333333', actorTextColor: '#111111', actorLineColor: '#888888',
+    signalColor: '#222222', signalTextColor: '#111111', labelBoxBkgColor: '#eeeeee', labelBoxBorderColor: '#555555',
+    labelTextColor: '#111111', loopTextColor: '#111111', noteBkgColor: '#f7f7f7', noteBorderColor: '#777777',
+    noteTextColor: '#111111', activationBkgColor: '#eeeeee', activationBorderColor: '#555555',
+    altBackground: '#fafafa'
+  },
+  flowchart: { useMaxWidth: true, curve: 'basis' },
+  sequence: { useMaxWidth: true, mirrorActors: false, showSequenceNumbers: false, actorMargin: 24, noteMargin: 8,
+              messageMargin: 22, boxTextMargin: 4, width: 120 },
+  er: { useMaxWidth: true }, state: { useMaxWidth: true }, class: { useMaxWidth: true }
+});
 mermaid.run({ querySelector: '.mermaid' })
-  .then(() => { document.title = 'READY'; })
-  .catch(err => { document.title = 'MERMAID-ERROR'; document.body.insertAdjacentHTML('beforeend',
+  .then(() => { document.documentElement.dataset.render = 'done'; })
+  .catch(err => { document.documentElement.dataset.render = 'error'; document.body.insertAdjacentHTML('beforeend',
     '<pre style="color:red">Diagram error: ' + String(err) + '</pre>'); });
 """
 
@@ -97,76 +197,67 @@ def find_browser() -> str:
     raise SystemExit("No Edge or Chrome found. Set YT_INTEL_BROWSER to a Chromium-based browser executable.")
 
 
-def collect_docs() -> list[dict[str, str]]:
-    docs = [{"name": "architecture.md", "markdown": (DOCS / "architecture.md").read_text(encoding="utf-8")}]
-    for adr in sorted((DOCS / "adr").glob("*.md")):
-        docs.append({"name": adr.name, "markdown": adr.read_text(encoding="utf-8")})
-    return docs
-
-
-def build_html(docs: list[dict[str, str]]) -> str:
-    adrs = "".join(f"<li>{d['markdown'].splitlines()[0].lstrip('# ').strip()}</li>" for d in docs[1:])
+def build_html(markdown: str, issued: date) -> str:
+    css = CSS.replace("__PRODUCT__", PRODUCT).replace("__SUBTITLE__", SUBTITLE)
     cover = (
-        '<div class="cover"><h1>YouTube Video Intelligence MCP Server</h1>'
-        "<p>System architecture and design &middot; release 1.0</p>"
-        f"<p>Generated {date.today().isoformat()} from <code>docs/architecture.md</code> and <code>docs/adr/</code></p>"
-        '<div class="toc" style="text-align:left;margin:30px auto 0;width:70%"><b>Contents</b><ol>'
-        "<li>Architecture and design (goals, context, deployment, components, provider abstraction, MCP surface, "
-        "workflows, state machine, data model, similarity, quota, errors, security, tests, knowledge base, "
-        "concurrency, decisions)</li>"
-        f"<li>Architecture decision records<ol>{adrs}</ol></li></ol></div></div>"
+        '<section class="cover"><div class="top">'
+        f'<p class="product">{html.escape(PRODUCT)}</p><p class="subtitle">{html.escape(SUBTITLE)}</p></div>'
+        "<table>"
+        f"<tr><td>Document</td><td>System architecture and design specification</td></tr>"
+        f"<tr><td>Release</td><td>{VERSION}</td></tr>"
+        f"<tr><td>Date</td><td>{issued.day} {issued:%B %Y}</td></tr>"
+        "</table></section>"
+    )
+    toc = (
+        '<section class="toc"><h2>Contents</h2><ol id="toc-list"></ol>'
+        '<div class="figs"><h2>List of figures</h2><ol id="fig-list"></ol></div></section>'
     )
     return (
-        "<!doctype html><html><head><meta charset='utf-8'><title>LOADING</title>"
-        f"<style>{CSS}</style></head><body>{cover}<div id='content'></div>"
-        f"<script>const DOCS = {json.dumps(docs)};</script>"
+        f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>{html.escape(TITLE)}</title>"
+        f"<style>{css}</style></head><body>{cover}{toc}<main id='content'></main>"
+        f"<script>const SOURCE = {json.dumps(markdown)};</script>"
         f"<script src='{MARKED}'></script><script src='{MERMAID}'></script>"
         f"<script>{SCRIPT}</script></body></html>"
     )
 
 
+def _chromium(browser: str, profile: str, *extra: str) -> list[str]:
+    return [
+        browser,
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        f"--user-data-dir={profile}",
+        "--run-all-compositor-stages-before-draw",
+        "--virtual-time-budget=30000",
+        *extra,
+    ]
+
+
 def render(browser: str, html_path: Path, pdf_path: Path) -> None:
     with tempfile.TemporaryDirectory() as profile:
-        cmd = [
-            browser,
-            "--headless=new",
-            "--disable-gpu",
-            "--no-first-run",
-            "--no-default-browser-check",
-            f"--user-data-dir={profile}",
-            "--no-pdf-header-footer",
-            "--run-all-compositor-stages-before-draw",
-            "--virtual-time-budget=30000",
-            f"--print-to-pdf={pdf_path}",
-            html_path.as_uri(),
-        ]
+        cmd = _chromium(browser, profile, "--no-pdf-header-footer", f"--print-to-pdf={pdf_path}", html_path.as_uri())
         subprocess.run(cmd, check=True, capture_output=True, timeout=180)
 
 
-def check_diagrams(browser: str, html_path: Path) -> None:
-    """Fail if Mermaid reported a syntax error (the title is set by the page script)."""
+def check_diagrams(browser: str, html_path: Path) -> int:
+    """Fail if Mermaid reported a syntax error or the libraries did not load."""
     with tempfile.TemporaryDirectory() as profile:
         out = subprocess.run(
-            [
-                browser,
-                "--headless=new",
-                "--disable-gpu",
-                f"--user-data-dir={profile}",
-                "--virtual-time-budget=30000",
-                "--dump-dom",
-                html_path.as_uri(),
-            ],
+            _chromium(browser, profile, "--dump-dom", html_path.as_uri()),
             check=True,
             capture_output=True,
             timeout=180,
             text=True,
             encoding="utf-8",
         ).stdout
-    if "<title>READY</title>" not in out:
+    if 'data-render="done"' not in out:
         detail = "Diagram error" if "Diagram error" in out else "the libraries did not load (no internet?)"
         raise SystemExit(f"Rendering failed: {detail}.")
-    count = out.count("<svg")
-    print(f"diagrams rendered: {count}")
+    count = out.count("<figcaption>")
+    print(f"diagrams rendered: {out.count('<svg')}, numbered figures: {count}")
+    return count
 
 
 def main() -> int:
@@ -175,12 +266,12 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=OUTPUT, help="PDF path (default docs/design.pdf)")
     args = parser.parse_args()
     browser = find_browser()
-    html = build_html(collect_docs())
+    page = build_html(SOURCE.read_text(encoding="utf-8"), date.today())
     with tempfile.TemporaryDirectory() as tmp:
         html_path = Path(tmp) / "design.html"
-        html_path.write_text(html, encoding="utf-8")
+        html_path.write_text(page, encoding="utf-8")
         if args.html:
-            args.html.write_text(html, encoding="utf-8")
+            args.html.write_text(page, encoding="utf-8")
         check_diagrams(browser, html_path)
         render(browser, html_path, args.out.resolve())
     size = args.out.stat().st_size

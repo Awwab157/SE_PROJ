@@ -1,22 +1,52 @@
-# Architecture and design (SE-2)
+<!--
+Source of docs/design.pdf. Rebuild the PDF with `python scripts/build_design_pdf.py` after every change to this file.
+This document describes the design of the current system only. Decision records: docs/adr/.
+Test architecture: docs/tests/test-plan.md. Knowledge base (Second Brain): brain/index.md.
+Each Mermaid diagram is followed by a caption line "*Figure: ...*"; the PDF build numbers the figures.
+-->
 
-System design of the **YouTube Video Intelligence MCP Server**, release 1.0. This file is the source of the design PDF
-[`docs/design.pdf`](design.pdf) (rebuild with `python scripts/build_design_pdf.py` after every change here or in
-`docs/adr/`). Decisions are recorded as ADRs in [`docs/adr/`](adr/); the API reference is [`docs/api.md`](api.md).
+# YouTube Video Intelligence MCP Server — System Architecture and Design
 
-## 1. Goals and constraints
-- Let an AI client discover, analyse and curate YouTube videos for **one authorised user** (BR-1): similar videos
-  (FR-1), similar channels (FR-2), recommendations (FR-3), engagement analysis (FR-4) and playlist creation (FR-5).
-- **Official YouTube Data API v3 only.** No scraping, no transcripts, no watch history, no related-videos endpoint
-  (it does not exist): similarity is computed locally from metadata (ADR 0004).
-- **Quota is a hard limit** (10,000 units/day, 100 searches/day by default): every workflow reserves its worst-case
-  cost before the first call (ADR 0003).
-- **The only write is creating a new playlist**, and only after explicit approval from the human (ADR 0002). Existing
-  videos and playlists are never modified or deleted.
-- **All YouTube text is untrusted data**, never instructions (prompt-injection safe).
-- Local desktop tool: stdio transport, Python 3.11+, official MCP SDK (ADR 0001); state outside the repository (ADR 0005).
+## 1. Introduction
 
-## 2. System context
+### 1.1 Purpose
+This document describes the architecture and detailed design of the YouTube Video Intelligence MCP Server, release
+1.0. It covers the system context, deployment, components, interfaces, main workflows, state, data, algorithms,
+quota handling, error handling and security controls of the system as implemented.
+
+### 1.2 System overview
+The server is a local Model Context Protocol (MCP) server. An AI client (for example Claude Desktop) starts it as a
+child process and calls its tools to:
+
+- find videos similar to a given video (FR-1) and channels similar to a given channel (FR-2);
+- recommend videos from the user's likes, subscriptions and playlists (FR-3);
+- analyse the user's engagement over a period (FR-4);
+- propose a playlist for given constraints and, after explicit human approval, create it on YouTube (FR-5).
+
+All YouTube data comes from the official YouTube Data API v3 on behalf of one authorised user.
+
+### 1.3 References
+| Document | Content |
+|---|---|
+| Software Requirements Specification (`FINAL_SUBMISSION_SRS.pdf`) | Requirements referenced as FR-, NFR-, UI-, SK-, TQ- |
+| API reference (`docs/api.md`) | Tool, resource and prompt schemas |
+| Architecture decision records (`docs/adr/`) | Context and consequences of the decisions in section 16 |
+| User guide (`docs/user-guide.md`) | Installation, client configuration, sign-in |
+
+## 2. Design goals and constraints
+- **Single user, local process.** The server acts for one authorised user (BR-1) and runs on that user's computer.
+- **Official API only.** Only the YouTube Data API v3 is used: no scraping, no transcripts, no watch history. The API has
+  no related-videos endpoint, so similarity is computed locally from public metadata.
+- **Quota is a hard limit.** By default 10,000 units and 100 search calls per day. Every workflow reserves its
+  worst-case cost before its first API call.
+- **One kind of write.** The only write is the creation of a new playlist with its items, and only after explicit
+  approval by the human. Existing videos and playlists are never modified or deleted.
+- **Untrusted content.** Titles, descriptions, tags and channel names are data, never instructions.
+- **Platform.** Python 3.11 or later, official MCP Python SDK, stdio transport. All state is kept outside the
+  repository.
+
+## 3. System context
+
 ```mermaid
 flowchart LR
     user(["User"])
@@ -36,8 +66,14 @@ flowchart LR
     server --> keychain
     server --> state
 ```
+*Figure: System context.*
 
-## 3. Deployment
+The user talks to the AI client; the client calls the server over MCP. The server reaches Google only over HTTPS and
+uses the system browser for two human-facing steps: the OAuth consent screen and, when the client cannot show an
+approval dialog, the local playlist-approval page.
+
+## 4. Deployment and configuration
+
 ```mermaid
 flowchart TB
     subgraph pc["User's computer"]
@@ -45,13 +81,13 @@ flowchart TB
             cl["MCP client"]
         end
         subgraph srvproc["python -m yt_intel_mcp (child process, stdio)"]
-            srv["MCPServer"]
+            srv["YTIntelMCPServer"]
             http["Loopback HTTP 127.0.0.1<br/>OAuth redirect + approval page"]
         end
         db[("~/.yt-intel-mcp/state.db<br/>dir 0700, file 0600")]
         kc[("OS keychain<br/>fallback: encrypted file 0600")]
         cfg["config/quota.yaml<br/>config/similarity.yaml"]
-        skills["skills/*/SKILL.md"]
+        skills["skills/video-to-playlist/SKILL.md"]
     end
     cl <-- "stdin/stdout JSON-RPC" --> srv
     srv --> db
@@ -60,67 +96,66 @@ flowchart TB
     srv --> skills
     srv -- HTTPS --> api[("googleapis.com")]
 ```
-The client starts the server as a child process (configuration snippet in `docs/user-guide.md`). Logs go to stderr,
-because stdout is the transport. There is no network listener except short-lived loopback servers for the OAuth
-redirect and the approval page.
+*Figure: Deployment.*
 
-## 4. Component view
+The client starts the server as a child process with `python -m yt_intel_mcp` (or the `yt-intel-mcp` console
+script). Standard output carries the MCP transport, so all logging goes to standard error. The only network listeners
+are short-lived loopback servers on `127.0.0.1` for the OAuth redirect and the approval page.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `YT_INTEL_PROVIDER` | `live` | `live` uses the YouTube API; `fixture` uses synthetic offline data |
+| `YT_INTEL_CLIENT_SECRETS` | — | Path to the OAuth "Desktop app" client file, kept outside the repository |
+| `YT_INTEL_STATE_DIR` | `~/.yt-intel-mcp` | Directory of `state.db` and the token-file fallback; refused inside the repository |
+| `YT_INTEL_CONFIG_DIR` | `config/` | Directory of `quota.yaml` and `similarity.yaml` |
+| `YT_INTEL_LOCAL_APPROVAL` | `auto` | `disabled` turns off the local approval page |
+| `YT_INTEL_FIXTURES` | `tests/fixtures/` | Fixture directory for the `fixture` provider |
+| `config/quota.yaml` | — | Daily bucket limits, reset time zone and cost per API method |
+| `config/similarity.yaml` | — | Scoring weights, result limits and retrieval limits |
+
+## 5. Component architecture
+
 ```mermaid
 flowchart TB
-    client["MCP client"] -- "stdio JSON-RPC" --> server["server.py<br/>MCPServer: 9 tools, 3 resources, 1 prompt"]
-    server --> support
-    subgraph support["server support"]
-        direction TB
-        schemas["schemas.py<br/>pydantic input/output models"]
-        approval["approval.py<br/>elicitation / local code page"]
-        skillfile["skills/video-to-playlist/SKILL.md<br/>served as MCP prompt"]
-        logs["logging_utils.py<br/>redacted stderr logs"]
-        schemas ~~~ approval ~~~ skillfile ~~~ logs
-    end
-    server --> services
-    subgraph services["services/"]
-        direction TB
-        sv["similar_videos"]
-        sc["similar_channels"]
-        rec["recommendations"]
-        eng["engagement"]
-        pl["playlist"]
-        sv ~~~ sc ~~~ rec ~~~ eng ~~~ pl
-    end
+    client["MCP client"] -- "stdio JSON-RPC" --> server["server.py<br/>YTIntelMCPServer: 9 tools, 3 resources, 1 prompt"]
+    server --> support["Server support<br/>schemas.py: pydantic input/output models<br/>approval.py: elicitation, local code page<br/>logging_utils.py: redacted stderr logs<br/>SKILL.md: served as MCP prompt"]
+    server --> services["services/<br/>similar_videos, similar_channels,<br/>recommendations, engagement, playlist"]
     services --> sim["similarity.py<br/>TF-IDF + weighted score"]
     services --> quota["quota.py<br/>reserve / charge / release"]
     services --> cache["cache.py<br/>CachingProvider"]
     cache --> provider{{"providers/base.py<br/>YouTubeProvider"}}
     provider --> live["providers/live.py<br/>only googleapiclient import"]
-    provider --> fixture["providers/fixture.py<br/>tests, local-check, --sample"]
+    provider --> fixture["providers/fixture.py<br/>offline fixtures"]
     live --> yt[("YouTube Data API v3")]
     live --> auth["auth.py<br/>OAuth PKCE, keyring"]
-    quota & cache & pl --> db[("state.db (SQLite)")]
+    quota & cache & services --> db[("state.db (SQLite)")]
     auth --> keychain[("OS keychain")]
 ```
+*Figure: Component view.*
 
 | Module | Responsibility | Requirements |
 |---|---|---|
-| `server.py` | Builds the app (`build_app`), registers tools, resources and the skill prompt, maps results and errors to MCP | FR-8, UI-1, UI-3, NFR-19 |
+| `server.py` | `build_app` wires storage, cache, quota, provider, authoriser and approval. `create_server` registers tools, resources and the skill prompt on `YTIntelMCPServer`, an `MCPServer` subclass that also turns input-schema failures into structured `invalid_input` results. Runs services in worker threads, logs per-tool timing, maps results and errors to MCP | FR-8, UI-1, UI-3, NFR-19 |
 | `schemas.py` | Pydantic models for every tool input and output; normalises API resources (`video_from_api`, `channel_from_api`) | FR-8.3, FR-1.2 |
 | `services/similar_videos.py` | FR-1 workflow: seed lookup, candidate search, scoring | FR-1 |
-| `services/similar_channels.py` | FR-2 workflow: channel resolution (ID, @handle, /channel/, /user/, /c/), content-first ranking | FR-2 |
-| `services/recommendations.py` | FR-3: interest profile from likes, subscriptions and playlists; candidate search; signals | FR-3 |
-| `services/engagement.py` | FR-4: top channels and categories, trends, duration buckets, period comparison, computed locally | FR-4 |
-| `services/playlist.py` | FR-5: planner (topic search or `candidate_video_ids`), proposal store, approval state machine, idempotent creation | FR-5 |
+| `services/similar_channels.py` | FR-2 workflow: channel resolution (ID, @handle, `/channel/`, `/user/`, `/c/`), content-first ranking | FR-2 |
+| `services/recommendations.py` | Interest profile from likes, subscriptions and playlists; candidate search; contributing signals | FR-3 |
+| `services/engagement.py` | Top channels and categories, trends, duration buckets, period comparison, computed locally | FR-4 |
+| `services/playlist.py` | Planner (topic search or `candidate_video_ids`), proposal store, approval state machine, idempotent creation | FR-5 |
 | `similarity.py` | Tokenising, TF-IDF cosine, weighted video score, channel ranking, explanations | FR-1.4, FR-2 |
 | `quota.py` | Cost table, plans, atomic reservation, per-call charging, ledger, Pacific-time reset | FR-6, TQ-6 |
-| `cache.py` | `CachingProvider`: 24 h serve, 7 d purge, never caches writes | FR-6.6, NFR-11 |
-| `providers/base.py` | `YouTubeProvider` interface: 10 reads + 2 writes; no update, delete or history methods | SE-6, NFR-5 |
-| `providers/live.py` | Google API client, error mapping, bounded retries for reads only | NFR-13, NFR-15 |
+| `cache.py` | `CachingProvider`: serves entries up to 24 h old, purges entries older than 7 days, never caches writes | FR-6.6, NFR-11 |
+| `providers/base.py` | `YouTubeProvider` interface: 10 reads and 2 writes; no update, delete or history methods | SE-6, NFR-5 |
+| `providers/live.py` | Google API client, HTTP error mapping, bounded retries for reads only | NFR-13, NFR-15 |
 | `providers/fixture.py` | Synthetic JSON fixtures, call log, error injection | TQ-5 |
-| `auth.py` | Installed-app OAuth (loopback, state, PKCE), incremental write scope, token storage, revocation | FR-7 |
-| `approval.py` | Elicitation and the local one-time-code page | FR-5.6 |
-| `ids.py`, `duration.py` | URL/ID parsing, ISO 8601 durations | FR-1.1, FR-2.1, FR-4.5 |
-| `errors.py` | `YTIntelError` hierarchy with code, cause, next step | UI-3 |
-| `storage.py`, `clock.py`, `config.py`, `logging_utils.py` | SQLite state outside the repo, injectable clock, YAML config, redacted logging with per-tool timing | NFR-10, NFR-1 |
+| `auth.py` | Installed-app OAuth (loopback, `state`, PKCE), incremental write scope, token storage, revocation | FR-7 |
+| `approval.py` | MCP elicitation and the local one-time-code page | FR-5.6 |
+| `ids.py`, `duration.py` | URL and ID parsing, ISO 8601 durations | FR-1.1, FR-2.1, FR-4.5 |
+| `errors.py` | `YTIntelError` hierarchy with code, cause and next step | UI-3 |
+| `storage.py`, `clock.py`, `config.py`, `logging_utils.py` | SQLite state outside the repository, injectable clock, YAML configuration, redacted logging | NFR-10, NFR-1 |
 
-## 5. Provider abstraction
+## 6. Provider abstraction
+
 ```mermaid
 classDiagram
     class YouTubeProvider {
@@ -140,13 +175,12 @@ classDiagram
     }
     class LiveProvider {
         -authorizer
-        -_execute(api_method, request, write)
-        +map_http_error()
+        -_execute(api_method, make_request, write)
     }
     class FixtureProvider {
         +calls
         +write_calls
-        +inject_error()
+        +inject_error(method, error, times)
     }
     class CachingProvider {
         -inner: YouTubeProvider
@@ -157,29 +191,41 @@ classDiagram
     YouTubeProvider <|-- CachingProvider
     CachingProvider o-- YouTubeProvider : wraps
 ```
-Services only see `CachingProvider`, so tests swap the live provider for fixtures without touching service code.
-The interface has no method that could modify or delete existing content or read viewing history.
+*Figure: Provider class diagram.*
 
-## 6. MCP surface
+Services only see `CachingProvider`, which wraps either `LiveProvider` or `FixtureProvider`, so the offline fixtures
+replace the live API without any change to service code. `LiveProvider._execute` checks the scope, charges the active quota
+reservation and sends the request; the module function `map_http_error` turns Google errors into `YTIntelError`s. The interface
+has no method that could modify or delete existing content or read viewing history.
+
+## 7. MCP interface
+
 | Kind | Name | Writes to YouTube | Purpose |
 |---|---|---|---|
 | Tool | `find_similar_videos` | no | FR-1 ranked similar videos with scores and explanations; returns seed metadata for the skill's summary |
 | Tool | `find_similar_channels` | no | FR-2 ranked similar channels; ambiguous `/c/` URLs return candidates |
 | Tool | `recommend_videos` | no | FR-3 recommendations with contributing signals |
-| Tool | `analyze_engagement` | no | FR-4 analysis for a period, optional comparison period |
-| Tool | `propose_playlist` | no | FR-5 plan from a topic or from `candidate_video_ids`; returns a proposal valid 10 minutes |
-| Tool | `create_playlist` | **yes** | FR-5 creation of one new playlist after user approval |
-| Tool | `start_authorization`, `revoke_authorization`, `clear_cache` | no | FR-7 sign-in, revocation, local data deletion |
-| Resource | `quota://status`, `config://server`, `proposal://{id}` | no | Quota per bucket, non-secret config, proposal view (no codes) |
-| Prompt | `video-to-playlist` | no (the prompt itself) | Agent Skill SK-1 exposed through the server; text is `skills/video-to-playlist/SKILL.md` |
+| Tool | `analyze_engagement` | no | FR-4 analysis for a period, with an optional comparison period |
+| Tool | `propose_playlist` | no | FR-5 plan from a topic or from `candidate_video_ids`; the proposal is valid for 10 minutes |
+| Tool | `create_playlist` | **yes** | FR-5 creation of one new playlist after human approval |
+| Tool | `start_authorization`, `revoke_authorization`, `clear_cache` | no | FR-7 sign-in, revocation, deletion of cached data |
+| Resource | `quota://status`, `config://server`, `proposal://{proposal_id}` | no | Quota per bucket, non-secret configuration, proposal view (never contains codes) |
+| Prompt | `video-to-playlist` | no (the prompt itself) | Agent Skill SK-1; returns the steps of `skills/video-to-playlist/SKILL.md` with the validated video ID |
 
-Every tool result has structured content plus a short summary text (UI-1). Errors are `isError` results with
-`code`, `cause` and `next_step` (UI-3). Descriptions state whether a tool writes (NFR-19). Agent Skills are not
-registered as tools or resources (FR-8.5); they are served as prompts.
+Every tool result has structured content and a short summary text (UI-1). Tool descriptions state whether the tool
+writes to YouTube (NFR-19). Errors are returned as `isError` results with `code`, `cause` and `next_step` (UI-3,
+section 13). Agent Skills are not registered as tools or resources (FR-8.5); the product skill is served as a prompt.
 
-## 7. Key workflows
+`create_playlist` returns one of these statuses: `completed`, `partial`, `approval_pending` (the local approval page
+is open; the response never contains the code), `declined`, `cancelled`, `timed_out` (nothing written) and
+`already_completed` (a repeated call returns the earlier result).
 
-### 7.1 Read workflow with quota (FR-1; FR-2 to FR-4 follow the same pattern)
+## 8. Key workflows
+
+### 8.1 Read workflow with quota
+The similar-videos workflow is shown; the similar-channels, recommendation and engagement workflows follow the same
+pattern.
+
 ```mermaid
 sequenceDiagram
     participant C as MCP client
@@ -189,24 +235,27 @@ sequenceDiagram
     participant P as CachingProvider
     participant Y as YouTube API
     C->>S: find_similar_videos(video, limit)
-    S->>S: validate input (pydantic, parse_video_id)
+    S->>S: validate input<br/>(pydantic, parse_video_id)
     S->>V: run in worker thread
-    V->>Q: reserve(full plan, min plan)
+    V->>Q: reserve(plan, min_plan)
     alt minimum plan does not fit
-        Q-->>C: quota_budget_exceeded (cost, limit, remaining), zero API calls
+        Q-->>C: quota_budget_exceeded<br/>(cost, limit, remaining), no API call
     end
+    Q-->>V: Reservation
     V->>P: get_videos([seed])
-    P->>Y: videos.list (charge before call)
-    V->>P: search_videos x N, list_channel_uploads
-    Note over V,P: each optional call checks can_afford first
+    P->>Y: videos.list<br/>(charged before the call)
+    V->>P: search_videos × N,<br/>list_channel_uploads
+    Note over V,P: each optional call first<br/>checks Reservation.can_afford
     V->>P: get_videos(candidates)
-    V->>V: score_videos (TF-IDF + weights)
+    V->>V: score_videos<br/>(TF-IDF + weights)
     V->>Q: release_unused()
     V-->>S: result + quota_used
     S-->>C: summary text + structured content
 ```
+*Figure: Read workflow with quota reservation.*
 
-### 7.2 Playlist proposal and approval (FR-5)
+### 8.2 Playlist proposal and approval
+
 ```mermaid
 sequenceDiagram
     actor U as User
@@ -214,60 +263,93 @@ sequenceDiagram
     participant S as Server
     participant Q as Quota ledger
     participant Y as YouTube API
-    C->>S: propose_playlist(topic, durations, language[, candidate_video_ids])
-    S->>Q: reserve(search + videos.list, or 1 videos.list for candidates)
-    S->>Y: search.list, videos.list (reads only)
-    S-->>C: proposal (id, items, checks, exclusions, est. quota), nothing written
+    C->>S: propose_playlist(topic, durations,<br/>language[, candidate_video_ids])
+    S->>Q: reserve reads
+    S->>Y: search.list, videos.list
+    S-->>C: proposal (nothing written)
     C->>U: show proposal
     U->>C: "create it"
     C->>S: create_playlist(proposal_id)
     alt client supports elicitation
-        S->>C: elicitation (exact proposal summary)
+        S->>C: elicitation (proposal summary)
         C->>U: dialog
         U-->>C: accept / decline / cancel
         C-->>S: result
     else local approval
-        S->>U: page on 127.0.0.1 (summary + one-time code)
+        S->>U: approval page on 127.0.0.1<br/>(summary + one-time code)
         S-->>C: approval_pending (no code)
         U->>C: types code
-        C->>S: create_playlist(proposal_id, confirmation_code)
-        S->>S: verify salted hash, single use
+        C->>S: create_playlist(proposal_id,<br/>confirmation_code)
+        S->>S: verify salted hash,<br/>single use
     else neither
         S-->>C: approval_unavailable (fail closed)
     end
-    S->>S: incremental OAuth for write scope (first time)
-    S->>Q: reserve 50 + 50 x n units (atomic, all or nothing)
-    S->>Y: playlists.insert
-    S->>S: store playlist_id immediately
-    loop each video
-        S->>Y: playlistItems.insert (never auto-retried)
-    end
-    S-->>C: URL, completed / partial, privacy, quota used
 ```
+*Figure: Playlist proposal and approval.*
 
-### 7.3 Agent Skill `video-to-playlist` (SK-1)
+A topic proposal reserves up to three `search.list` and three `videos.list` calls, of which at least one of each
+must fit; further result pages are fetched only while the reservation allows. A proposal from `candidate_video_ids`
+reserves a single `videos.list` call and makes no search. The proposal lists the items, `constraints_checked`,
+`excluded`, `unmet_constraints` and `estimated_write_quota`. With elicitation, only an accept with `approve=true`
+approves the proposal; a decline marks it `DECLINED`, and a cancel or timeout writes nothing.
+
+### 8.3 Playlist creation
+
+```mermaid
+sequenceDiagram
+    participant C as MCP client / model
+    participant S as Server
+    participant A as auth.py
+    participant Q as Quota ledger
+    participant Y as YouTube API
+    Note over C,S: proposal is APPROVED
+    S->>A: ensure write scope<br/>(incremental OAuth, first time only)
+    A-->>S: write scope granted
+    S->>Q: reserve 50 + 50 × n units<br/>(atomic, all or nothing)
+    S->>S: claim proposal<br/>(CREATING, 2-min lease)
+    S->>Y: playlists.insert
+    S->>S: store playlist_id<br/>immediately
+    loop each remaining video
+        S->>Y: playlistItems.insert<br/>(never retried automatically)
+    end
+    S->>Q: release unused quota
+    S-->>C: URL, completed / partial,<br/>privacy, quota used
+```
+*Figure: Playlist creation after approval.*
+
+When a partial creation is resumed, the stored playlist is reused and only the remaining items are reserved
+(50 units each), so a retry never creates a second playlist.
+
+### 8.4 Agent Skill `video-to-playlist`
+
 ```mermaid
 sequenceDiagram
     actor U as User
     participant C as MCP client / model
     participant S as Server
-    U->>C: pick prompt video-to-playlist(video)
+    U->>C: choose prompt<br/>video-to-playlist(video)
     C->>S: prompts/get video-to-playlist
     S-->>C: SKILL.md steps + validated video ID
     C->>S: find_similar_videos(video, 25)
     S-->>C: seed metadata + ranked similar videos
-    C->>U: 1. metadata-based summary, 2. similar videos
-    C->>S: propose_playlist(..., candidate_video_ids = similar IDs)
+    C->>U: metadata-based summary, similar videos
+    C->>S: propose_playlist(...,<br/>candidate_video_ids = similar IDs)
     S-->>C: proposal built only from those videos
-    C->>U: 3. proposal, "Create this playlist?"
+    C->>U: proposal, "Create this playlist?"
     U->>C: yes
     C->>S: create_playlist(proposal_id)
-    Note over S,U: approval exactly as in 7.2
-    S-->>C: playlist URL, quota used
-    C->>U: 4. created playlist, 5. short analysis (duration, channels, categories, levels)
+    Note over S,U: approval and creation as in 8.2 and 8.3
+    S-->>C: playlist URL, status, quota used
+    C->>U: created playlist, short analysis
 ```
+*Figure: Agent Skill video-to-playlist.*
 
-### 7.4 Authorisation (FR-7)
+The skill has seven steps: take the video, summarise it from metadata (labelled as not a transcript), list similar
+videos, propose a playlist from them, obtain explicit confirmation, create the playlist, and analyse the result
+(duration and fill, channels, categories, level mix, duration spread, quota used).
+
+### 8.5 Authorisation
+
 ```mermaid
 sequenceDiagram
     actor U as User
@@ -275,19 +357,21 @@ sequenceDiagram
     participant B as Browser
     participant G as Google OAuth
     participant K as Keychain
-    S->>S: create state + PKCE verifier/challenge (S256)
-    S->>B: open consent URL (scope youtube.readonly)
+    S->>S: create state +<br/>PKCE verifier/challenge (S256)
+    S->>B: open consent URL<br/>(scope youtube.readonly)
     U->>B: sign in, consent
-    B->>S: redirect to 127.0.0.1 with code + state
+    B->>S: redirect to 127.0.0.1<br/>with code + state
     S->>S: check state
     S->>G: exchange code + verifier
     G-->>S: access + refresh token
     S->>K: store token
-    Note over S,G: first create_playlist: same flow with scope youtube and include_granted_scopes
-    Note over S,G: invalid_grant (e.g. 7-day Testing-mode expiry) -> reauthorization_required -> start_authorization
+    Note over S,G: first create_playlist: same flow with<br/>scope youtube and include_granted_scopes
+    Note over S,G: invalid_grant or damaged token store:<br/>reauthorization_required, then start_authorization
 ```
+*Figure: OAuth authorisation.*
 
-## 8. Proposal state machine
+## 9. Proposal state machine
+
 ```mermaid
 stateDiagram-v2
     [*] --> PROPOSED: propose_playlist
@@ -305,8 +389,14 @@ stateDiagram-v2
     EXPIRED --> [*]
     COMPLETED --> [*]
 ```
+*Figure: Proposal state machine.*
 
-## 9. Data model (state.db)
+Every transition is a compare-and-set update on the stored state. A cancelled or timed-out approval leaves the
+proposal in `PROPOSED`. After three wrong confirmation codes the code is cleared and a new one must be requested; the
+state does not change.
+
+## 10. Data model
+
 ```mermaid
 erDiagram
     CACHE {
@@ -342,6 +432,7 @@ erDiagram
         text state
         text created_at
         text expires_at
+        text updated_at
         text payload "title, privacy, items"
         text playlist_id
         text inserted "JSON list"
@@ -350,109 +441,103 @@ erDiagram
         text code_salt
         int code_attempts
         text lease_until
-        text quota_used
-        text result
+        text quota_used "JSON"
+        text result "JSON"
     }
     RESERVATIONS ||--o{ QUOTA_EVENTS : records
     QUOTA_LEDGER ||--o{ RESERVATIONS : "aggregates per day"
 ```
+*Figure: Entity-relationship model of state.db.*
 
-## 10. Similarity design (ADR 0004)
-- **Video document:** title twice, tags, description (max 2,000 characters); URLs, English and domain stop words removed.
+All state is kept in one SQLite file. Cache entries are served for up to 24 hours; entries older than 7 days are
+deleted when the server starts and on every cache write. Missing videos are cached as a marker, so they are not
+requested again. `clear_cache` and `revoke_authorization` delete all cached entries.
+
+## 11. Similarity and playlist selection
+- **Video document:** title (twice), tags and description (first 2,000 characters), with URLs, English stop words and
+  domain stop words removed. Documents are compared with TF-IDF (sublinear term frequency) and cosine similarity.
 - **Video score** = 0.55 text cosine + 0.15 shared tags (Jaccard) + 0.10 same category + 0.05 same channel + 0.10
-  duration closeness + 0.05 language match (`config/similarity.yaml`). Ties are broken by video ID; each result explains
-  its shared terms, tags and matching signals.
-- **Channels:** profile = channel title and description plus recent upload titles and descriptions. Ranked by content
-  similarity at fixed precision; subscriber closeness, upload cadence and language only break ties.
-- **Recommendations:** an interest profile (weighted terms from likes, playlist items and subscriptions) is compared
-  with candidates by TF-IDF cosine (0.6) plus liked-channel (0.2), subscribed (0.1) and category (0.1) signals.
-- **Playlist selection:** greedy fill by relevance, then a bounded subset-sum if the fill is below 90 %; durations are
-  rounded up, so the total never exceeds the target. Items are ordered intro, intermediate, advanced by title keywords.
+  duration closeness + 0.05 language match. The weights are read from `config/similarity.yaml`. Ties are broken by
+  video ID, and each result explains its shared terms, tags and matching signals.
+- **Channels:** each profile consists of the channel title (twice) and description plus the titles and descriptions
+  (first 500 characters) of recent uploads; the seed profile also includes the tags of its uploads. Channels are ranked by content similarity rounded to three decimals;
+  subscriber closeness (0.4), upload cadence (0.3) and language (0.3) only break ties, so they never outrank higher
+  content similarity.
+- **Recommendations:** an interest profile is built from liked videos (titles ×3, tags ×2), playlist items (titles
+  ×2) and subscriptions (×1). Candidates are scored by TF-IDF cosine against the profile (0.6) plus liked-channel
+  (0.2), subscribed-channel (0.1) and category (0.1) signals.
+- **Playlist selection:** greedy fill by relevance, followed by a bounded subset-sum search when the fill is below
+  90 % of the target. Durations are rounded up, so the total never exceeds the target. Items are ordered intro,
+  intermediate, advanced according to title keywords.
 
-## 11. Quota design (ADR 0003)
+## 12. Quota management
+
 | Method | `search_calls` | `units` |
 |---|---|---|
 | `search.list` | 1 | 100 |
 | `videos.list`, `channels.list`, `playlists.list`, `playlistItems.list`, `subscriptions.list`, `videoCategories.list` | 0 | 1 |
 | `playlists.insert`, `playlistItems.insert` | 0 | 50 |
 
-Services reserve a worst-case **plan** before the first call (`BEGIN IMMEDIATE` across buckets). A minimum plan must
-fit, otherwise the request fails with `quota_budget_exceeded` and zero API calls (TQ-6). Providers charge before every
-HTTP attempt; unused reservation is released. `quotaExceeded` from YouTube is never retried and marks the day as
-exhausted. Cache hits cost nothing.
+Both buckets reset at midnight Pacific Time. Before its first call, a workflow reserves a worst-case plan in one
+`BEGIN IMMEDIATE` transaction across both buckets. Read workflows give a minimum plan that must fit; otherwise the
+request fails with `quota_budget_exceeded` and makes no API call (TQ-6). Playlist creation reserves all-or-nothing.
+The provider charges the reservation before every HTTP attempt, also when the request fails; unused quota is
+released at the end. A `quotaExceeded` response from YouTube is never retried and marks the day as exhausted. Cache
+hits cost nothing.
 
-## 12. Error model
+## 13. Error model
+
 | Code | Raised when | Next step for the user |
 |---|---|---|
-| `invalid_input` | Schema or ID validation fails | Correct the input |
-| `not_found` | Private, deleted or unknown video/channel | Check the ID |
-| `quota_budget_exceeded` | Reservation does not fit the remaining budget | Wait for the Pacific-time reset or lower the limit |
-| `quota_exceeded` | YouTube reports quota exhaustion | Wait for reset |
-| `rate_limited`, `transient_error` | 429 / 5xx after bounded read retries | Retry later |
-| `reauthorization_required` | `invalid_grant`, revoked or expired token | `start_authorization` |
-| `authorization_required`, `write_scope_required` | No token / read-only token for a write | Sign in / approve write scope |
-| `youtube_signup_required` | Account has no YouTube channel | Create a channel |
-| `proposal_not_found`, `proposal_expired`, `proposal_declined`, `proposal_in_progress` | Proposal state does not allow the action | Propose again / wait |
-| `confirmation_invalid`, `approval_unavailable` | Wrong or reused code / no safe approval channel | Use the approval page / a client with elicitation |
+| `invalid_input` | Input fails schema or ID validation (including wrong argument types), or the API rejects a request | Correct the input |
+| `not_found` | Video, channel or playlist is private, deleted or unknown | Check the URL or ID |
+| `forbidden` | YouTube refuses access to the item for this account | Check the item's privacy settings |
+| `quota_budget_exceeded` | The reservation does not fit the remaining budget, or a call would exceed its reservation | Wait for the Pacific-time reset or lower the limit |
+| `quota_exceeded` | YouTube reports quota exhaustion | Wait for the reset |
+| `rate_limited` | HTTP 429 or a rate-limit reason after the read retries | Retry later |
+| `transient_error` | HTTP 5xx or a network failure after the read retries, or Google unreachable during token refresh | Retry later |
+| `authorization_required` | No stored authorisation, or the browser sign-in did not complete | Call `start_authorization` |
+| `reauthorization_required` | `invalid_grant`, revoked or expired token, or a damaged token store | Call `start_authorization` |
+| `write_scope_required` | A write is attempted with a token that lacks the write scope | Approve the playlist permission |
+| `youtube_signup_required` | The Google account has no YouTube channel | Create a YouTube channel |
+| `proposal_not_found`, `proposal_expired`, `proposal_declined`, `proposal_in_progress` | The proposal state does not allow the action | Propose again, or wait |
+| `confirmation_invalid` | Wrong, reused or invalidated confirmation code | Use the code on the approval page |
+| `approval_unavailable` | Neither elicitation nor the local approval page is available | Use a client with elicitation, or enable the local page |
 | `internal_error` | Anything unexpected | Retry; check the redacted log |
 
 Library messages and stack traces are never returned to the client.
 
-## 13. Security design
+## 14. Security design
+
 | Threat | Control |
 |---|---|
-| Model writes without the user's consent (incl. prompt injection in titles/descriptions) | Only `create_playlist` writes; approval comes from elicitation or a code shown outside the chat; codes are single use, salted PBKDF2 hashes, 3 attempts; fail closed |
-| Over-broad OAuth access | `youtube.readonly` for reads; `youtube` requested only at first playlist creation; PKCE + `state`, loopback redirect |
-| Token or secret leakage | Tokens in the OS keychain; state directory outside the repo (refused inside it); redacted logs; gitleaks in CI; no secrets in fixtures |
-| Personal data exposure | Fixtures are synthetic; cached account data expires and is deleted by `clear_cache` / `revoke_authorization` |
-| Unsafe input | Pydantic validation of every parameter; strict ID parsers; HTML-escaped approval page |
-| Destructive API use | Provider interface has no update/delete methods; only `providers/live.py` imports the Google client |
-| Quota exhaustion | Atomic per-bucket reservation before the first call; no retry on `quotaExceeded`; writes never auto-retried |
+| Writes without the user's consent, including prompt injection in titles or descriptions | Only `create_playlist` writes. Approval comes from MCP elicitation or from a code shown outside the chat on a page served at a random path on `127.0.0.1`. Codes are single use, stored only as salted PBKDF2 hashes and invalidated after 3 wrong attempts. Without a safe approval channel the server fails closed |
+| Over-broad OAuth access | `youtube.readonly` for all reads; `youtube` requested only at the first playlist creation; PKCE, `state` and a loopback redirect |
+| Token or secret leakage | Tokens in the OS keychain, or in a Fernet-encrypted file (mode 0600) when no keychain backend exists; state directory refused inside the repository; redacted logs; no secrets in fixtures |
+| Personal data exposure | Cached account data expires and is deleted by `clear_cache` and `revoke_authorization`; fixtures are synthetic |
+| Unsafe input | Pydantic validation of every parameter; strict URL and ID parsers; HTML-escaped approval page |
+| Destructive API use | The provider interface has no update or delete methods; only `providers/live.py` imports the Google client |
+| Quota exhaustion | Atomic per-bucket reservation before the first call; no retry on `quotaExceeded`; writes never retried automatically |
 
-## 14. Test architecture
-```mermaid
-flowchart LR
-    unit["unit<br/>ids, duration, similarity, quota, playlist logic, validation"] --> svc
-    integ["integration<br/>services + FixtureProvider, quota + proposals"] --> svc
-    sys["system<br/>in-process MCP Client: FR-1..FR-5, skill chain, prompt"] --> mcp
-    neg["negative<br/>bad IDs, private/deleted, quotaExceeded, signup, expired token, rate limit"] --> mcp
-    sec["security<br/>scopes, secrets, injection, approval bypass"] --> mcp
-    live["live (scheduled)<br/>real API, fixed budget"] --> realapi
-    mcp["MCPServer"] --> svc["services"]
-    svc --> fx["FixtureProvider<br/>synthetic JSON"]
-    realapi["LiveProvider"] --> yt[("YouTube API")]
-```
-CI (`.github/workflows/ci.yml`) runs lint, the offline suites on Ubuntu and Windows (Python 3.11/3.12) with an 85 %
-coverage gate, gitleaks and the skill and brain validators, and keeps JUnit and coverage reports as artifacts.
-`live-api.yml` runs the live suite weekly with a fixed quota budget (TQ-5). Plan and results:
-`docs/tests/test-plan.md`, `docs/tests/test-results.md`; defects: `docs/tests/defect-log.md`.
+The encrypted-file fallback keeps its key next to the data. It protects against accidental disclosure, not against an
+attacker with access to the user's account, which is acceptable for a single-user desktop tool.
 
-## 15. Knowledge base and Agent Skills
-```mermaid
-flowchart LR
-    ingest["brain-ingest (SK-3)"] -- "new research note" --> inbox["brain/inbox"]
-    ingest --> res["brain/resources"]
-    refine["brain-refine (SK-4)"] -- "PARA moves, merge duplicates, fix links" --> res
-    refine --> archive["brain/archive"]
-    query["brain-query (SK-5)"] -- "cited answers, ADR / SRS drafts" --> docs["docs/adr, SRS"]
-    res --> query
-    idx["brain/index.md + log.md"] --- res
-    v2p["video-to-playlist (SK-1)"] -- "MCP prompt" --> server["MCP server"]
-    lc["local-check (SK-2)"] -- "build, test, start, call, stop" --> server
-```
-The `brain/` folder is an Obsidian vault (PARA: projects, areas, resources, archive, inbox; `index.md` map of content,
-`log.md` history). `scripts/validate_brain.py` and `scripts/validate_skills.py` enforce note and skill format in CI.
+## 15. Concurrency and resilience
+- Tool handlers run services in worker threads. Each SQLite operation opens its own short-lived connection, and
+  updates that must be atomic use `BEGIN IMMEDIATE`.
+- Proposal transitions are compare-and-set updates. `CREATING` holds a 2-minute lease, so a run that crashed can be
+  resumed and two concurrent runs cannot both write.
+- Reads are retried up to 3 times with jittered exponential backoff (at most 8 seconds) on HTTP 429, 5xx, rate-limit
+  reasons and network errors. Writes and `quotaExceeded` are never retried.
+- The playlist ID is stored immediately after `playlists.insert`, so a retry continues the same playlist instead of
+  creating a second one.
 
-## 16. Concurrency and resilience
-- Tool handlers run services in worker threads; each SQLite operation opens its own short connection.
-- Proposal transitions use compare-and-set updates; `CREATING` holds a 2-minute lease so a crashed run can resume.
-- Reads are retried at most 3 times with bounded exponential backoff on 429/5xx; writes and `quotaExceeded` never.
+## 16. Design decisions
 
-## 17. Architecture decisions
-| ADR | Decision |
-|---|---|
-| [0001](adr/0001-runtime-and-sdk.md) | Python 3.11+, official MCP SDK (`MCPServer`), stdio only |
-| [0002](adr/0002-confirmation-mechanism.md) | Elicitation, else local one-time code, else fail closed |
-| [0003](adr/0003-quota-reservation.md) | Per-bucket ledger with atomic reservation before the first call |
-| [0004](adr/0004-similarity-approach.md) | TF-IDF cosine plus weighted, explainable metadata signals |
-| [0005](adr/0005-storage-and-token-storage.md) | One SQLite file outside the repo; tokens in the OS keychain |
+| Decision | Choice | Rationale | Record |
+|---|---|---|---|
+| Runtime and SDK | Python 3.11+, official MCP Python SDK (`MCPServer`, `mcp>=2.3,<3`), stdio transport only | First-class Google API and scikit-learn libraries; local desktop use needs no network transport | ADR 0001 |
+| Playlist confirmation | MCP elicitation, else a local one-time code, else fail closed | Approval must come from the human through a channel the model cannot forge | ADR 0002 |
+| Quota | Per-bucket ledger with atomic reservation before the first call | Running out in the middle of a workflow is worse than refusing up front | ADR 0003 |
+| Similarity | TF-IDF cosine plus weighted metadata signals | Explainable, deterministic and cheap; uses public metadata only | ADR 0004 |
+| Storage | One SQLite file outside the repository; tokens in the OS keychain | No server process to run; tokens never enter the repository | ADR 0005 |

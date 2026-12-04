@@ -31,7 +31,7 @@ python scripts/validate_brain.py                  # brain notes + wikilinks
 python scripts/local_check.py                     # SK-2: build, test, start server, call a tool
 python scripts/benchmark.py                       # NFR-2 timings
 python scripts/gen_api_docs.py                    # regenerate docs/api.md after API changes
-python scripts/build_design_pdf.py                # rebuild docs/design.pdf after docs/architecture.md or ADR changes
+python scripts/build_design_pdf.py                # rebuild docs/design.pdf after docs/architecture.md changes
 pytest -o addopts="" -m live tests/live           # live API (CI schedule only; needs secrets)
 ```
 

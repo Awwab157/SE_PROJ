@@ -43,3 +43,9 @@ All notable changes to this project are documented here. The format follows
 - Cache entries older than 7 days are also purged while the server runs, not only at start-up (D-008).
 - `docs/api.md` restored (regenerated with `scripts/gen_api_docs.py`); it had been deleted although the README, user
   guide and SE-7 reference it.
+- Design document brought up to date with the code and rebuilt (`docs/architecture.md`, `docs/design.pdf`): adds the
+  `forbidden` error, `proposals.updated_at`, the `YTIntelMCPServer` subclass, the `create_playlist` statuses and
+  configuration; corrects signatures, proposal field names and the skill steps; splits playlist approval and creation
+  into two diagrams. The PDF now contains the system design only, with a formal layout, a contents page and numbered
+  figures, and its document title is no longer "READY". The test-architecture and knowledge-base diagrams moved to
+  `docs/tests/test-plan.md` and `brain/index.md`.
