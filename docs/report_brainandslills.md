@@ -1,4 +1,4 @@
-# Report sections 5 and 6: Skills, second brain and AI-assisted development
+# Report : Skills, second brain and AI-assisted development
 
 ## 5. Agent skills and second brain usage
 
