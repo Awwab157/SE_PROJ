@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -17,6 +18,7 @@ from typing import Annotated, Any
 import anyio
 from mcp import MCPError
 from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import INTERNAL_ERROR, INVALID_PARAMS, CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, ValidationError
 
@@ -225,8 +227,34 @@ def _thread(fn: Callable[[], BaseModel]) -> Callable[[], Awaitable[BaseModel]]:
 # ==================================================================================================
 
 
+class YTIntelMCPServer(MCPServer):
+    """Reports arguments that fail the advertised input schema (wrong type, missing required parameter) as the
+    same structured ``invalid_input`` error as every other validation failure (FR-8.3, UI-3, NFR-19, D-006).
+
+    The SDK validates argument types before the tool body runs and would otherwise return its own unstructured
+    text (pydantic message and documentation URL, no ``code`` or ``next_step``).
+    """
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        start = time.perf_counter()
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if isinstance(exc, UnexpectedToolError) or not isinstance(exc.__cause__, ValidationError):
+                raise
+            err = _validation_error(exc.__cause__)
+            log_event(
+                "tool_call",
+                tool=name,
+                duration_ms=round((time.perf_counter() - start) * 1000, 1),
+                outcome="error",
+                error=err.code,
+            )
+            return error_result(err)
+
+
 def create_server(app: AppContext) -> MCPServer:
-    mcp = MCPServer("yt-intel-mcp", instructions=INSTRUCTIONS, version=__version__)
+    mcp = YTIntelMCPServer("yt-intel-mcp", instructions=INSTRUCTIONS, version=__version__)
 
     @mcp.tool(
         name="find_similar_videos",

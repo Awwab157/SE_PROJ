@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from yt_intel_mcp.errors import AuthorizationRequired, InvalidGrant, WriteScopeRequired, YTIntelError
+from yt_intel_mcp.errors import AuthorizationRequired, InvalidGrant, Transient, WriteScopeRequired, YTIntelError
 
 SCOPE_READ = "https://www.googleapis.com/auth/youtube.readonly"
 SCOPE_WRITE = "https://www.googleapis.com/auth/youtube"
@@ -210,11 +210,16 @@ class AuthManager:
     def _load(self):
         from google.oauth2.credentials import Credentials
 
-        raw = self.store.load()
-        if not raw:
-            return None
-        info = json.loads(raw)
-        return Credentials.from_authorized_user_info(info, info.get("scopes"))
+        try:
+            raw = self.store.load()
+            if not raw:
+                return None
+            info = json.loads(raw)
+            return Credentials.from_authorized_user_info(info, info.get("scopes"))
+        except YTIntelError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - corrupt/undecryptable store; never leak library messages (D-007)
+            raise InvalidGrant("The stored authorisation could not be read (it may be damaged).") from exc
 
     def granted_scopes(self) -> list[str]:
         creds = self._load()
@@ -227,7 +232,7 @@ class AuthManager:
         return bool(granted & {SCOPE_READ, SCOPE_WRITE})
 
     def credentials(self, write: bool = False):
-        from google.auth.exceptions import RefreshError
+        from google.auth.exceptions import RefreshError, TransportError
         from google.auth.transport.requests import Request
 
         creds = self._load()
@@ -242,13 +247,18 @@ class AuthManager:
                 creds.refresh(Request())
             except RefreshError as exc:
                 raise InvalidGrant("The stored authorisation was revoked or has expired.") from exc
+            except (TransportError, OSError) as exc:  # network failure while refreshing (D-007)
+                raise Transient("Google could not be reached to refresh the authorisation.") from exc
             self.store.save(creds.to_json())
         return creds
 
     def revoke(self) -> None:
-        raw = self.store.load()
-        if raw:
-            info = json.loads(raw)
+        try:
+            raw = self.store.load()
+            info = json.loads(raw) if raw else None
+        except Exception:  # noqa: BLE001 - a damaged store is still deleted locally (D-007)
+            info = None
+        if isinstance(info, dict):
             token = info.get("refresh_token") or info.get("token")
             if token:
                 data = urllib.parse.urlencode({"token": token}).encode()

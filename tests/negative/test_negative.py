@@ -312,3 +312,128 @@ def test_error_mapping(status, reason, expected) -> None:
     err = map_http_error(http_error(status, reason))
     assert isinstance(err, expected)
     assert err.cause and err.next_step
+
+
+# --- regression tests from the final system check (D-005 .. D-007) -----------------------------------
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("find_similar_videos", {"video": "http://[abc"}),
+        ("find_similar_videos", {"video": "https://[::1/watch?v=pdIntro0001"}),
+        ("find_similar_channels", {"channel": "https://[::1/c/somechannel"}),
+    ],
+)
+async def test_malformed_url_is_invalid_input(app, provider, tool, args) -> None:
+    """D-005: a URL that urllib cannot parse is a validation error, not an internal error."""
+    async with client_for(app) as client:
+        result = await client.call_tool(tool, args)
+    assert_clean_error(result, "invalid_input")
+    assert provider.calls == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "args", "field"),
+    [
+        ("find_similar_videos", {"video": "pdIntro0001", "limit": "abc"}, "limit"),
+        ("find_similar_videos", {"video": 12345}, "video"),
+        ("find_similar_videos", {}, "video"),
+        ("find_similar_channels", {"channel": ["@a"]}, "channel"),
+        ("recommend_videos", {"filters": "notadict"}, "filters"),
+        ("analyze_engagement", {"period": 2024}, "period"),
+        (
+            "propose_playlist",
+            {"topic": "pandas", "total_duration_min": "lots", "max_video_duration_min": 20, "language": "en"},
+            "total_duration_min",
+        ),
+        ("propose_playlist", {"topic": "pandas", "total_duration_min": 60, "max_video_duration_min": 20}, "language"),
+        ("create_playlist", {"proposal_id": 7}, "proposal_id"),
+    ],
+)
+async def test_wrong_argument_type_is_structured(app, provider, tool, args, field) -> None:
+    """D-006: arguments rejected by the advertised input schema get the structured invalid_input error (FR-8.3)."""
+    async with client_for(app) as client:
+        result = await client.call_tool(tool, args)
+    err = assert_clean_error(result, "invalid_input")
+    assert field in err["cause"]
+    assert "pydantic.dev" not in all_text(result) and "Error executing tool" not in all_text(result)
+    assert provider.calls == []
+
+
+PROPOSE_OK = {"topic": "pandas", "total_duration_min": 60, "max_video_duration_min": 20, "language": "en"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("find_similar_videos", {"video": ""}),
+        ("find_similar_videos", {"video": "x" * 3000}),
+        ("find_similar_channels", {"channel": ""}),
+        ("find_similar_channels", {"channel": "@" + "a" * 3000}),
+        ("find_similar_channels", {"channel": "@chan", "limit": 0}),
+        ("recommend_videos", {"limit": 51}),
+        ("recommend_videos", {"filters": {"max_duration_min": -5}}),
+        ("recommend_videos", {"filters": {"category": "music"}}),
+        ("analyze_engagement", {"period": "x" * 500}),
+        ("analyze_engagement", {"period": "all", "compare_to": "2024-13"}),
+        ("propose_playlist", {**PROPOSE_OK, "topic": "p" * 101}),
+        ("propose_playlist", {**PROPOSE_OK, "total_duration_min": 0, "max_video_duration_min": 0}),
+        ("propose_playlist", {**PROPOSE_OK, "total_duration_min": 9999}),
+        ("propose_playlist", {**PROPOSE_OK, "privacy": "everyone"}),
+        ("create_playlist", {"proposal_id": "a" * 32, "confirmation_code": "C" * 65}),
+    ],
+)
+async def test_empty_too_long_and_out_of_range_values_are_structured(app, provider, tool, args) -> None:
+    """FR-8.3 / NFR-8: empty, too long and out-of-range values for each tool return structured errors."""
+    async with client_for(app) as client:
+        result = await client.call_tool(tool, args)
+    assert_clean_error(result, "invalid_input")
+    assert provider.calls == []
+
+
+def _expired_token_auth(client_secrets_path=None):
+    from yt_intel_mcp.auth import AuthManager, MemoryTokenStore
+
+    token = {
+        "token": "ya29.expired-fake",
+        "expiry": "2020-01-01T00:00:00Z",
+        "refresh_token": "fake-refresh",
+        "client_id": "x",
+        "client_secret": "y",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "scopes": [SCOPE_READ],
+    }
+    return AuthManager(client_secrets_path, MemoryTokenStore(json.dumps(token)))
+
+
+def test_refresh_network_failure_is_transient(monkeypatch) -> None:
+    """D-007: a network failure while refreshing the token is a transient error with a next step."""
+    from google.auth.exceptions import TransportError
+    from google.oauth2.credentials import Credentials
+
+    def fail(self, request):
+        raise TransportError("connection refused to oauth2.googleapis.com")
+
+    monkeypatch.setattr(Credentials, "refresh", fail)
+    with pytest.raises(Transient) as err:
+        _expired_token_auth().credentials()
+    assert err.value.next_step and "oauth2" not in err.value.cause
+
+
+def test_corrupt_token_store_requires_reauthorisation() -> None:
+    """D-007: an unreadable token store asks for re-authorisation and can still be revoked."""
+    from yt_intel_mcp.auth import AuthManager, MemoryTokenStore
+
+    store = MemoryTokenStore("{not json")
+    auth = AuthManager(None, store)
+    with pytest.raises(InvalidGrant) as err:
+        auth.credentials()
+    assert "start_authorization" in err.value.next_step
+    with pytest.raises(InvalidGrant):
+        auth.has_scope(write=True)
+    auth.revoke()  # never reaches the network: nothing usable to revoke remotely
+    assert store.load() is None

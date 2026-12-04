@@ -65,3 +65,15 @@ def test_clear_deletes_account_data(tmp_path, provider) -> None:
     fetch(mgr, cp)
     assert cache.clear() == 2
     assert cache.count() == 0
+
+
+def test_long_running_server_purges_old_entries_on_write(tmp_path, provider) -> None:
+    """D-008: entries older than 7 days are deleted while the server keeps running, not only at start-up."""
+    clock, cache, mgr, cp = setup(tmp_path, provider)
+    fetch(mgr, cp)  # cached video entry
+    assert cache.count() == 1
+    clock.advance(days=7, hours=1)
+    fetch(mgr, cp, method="list_subscriptions")  # any new cache write purges expired entries
+    assert cache.count() == 1  # only the fresh subscriptions entry remains
+    hit, _ = cache.get("video", "pdIntro0001")
+    assert not hit

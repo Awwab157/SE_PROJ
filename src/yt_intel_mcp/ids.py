@@ -41,7 +41,10 @@ def _prepare(value: str, hint: str) -> str:
 
 def _as_url(value: str):
     url = value if "://" in value else "https://" + value
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:  # e.g. an unterminated IPv6 host such as "http://[abc" (D-005)
+        return None
     if parsed.scheme not in ("http", "https"):
         return None
     return parsed

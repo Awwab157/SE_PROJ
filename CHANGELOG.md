@@ -33,3 +33,13 @@ All notable changes to this project are documented here. The format follows
 - Command-line tool `scripts/yt.py` (login, similar, channels, recommend, analyze, playlist, quota, logout) and
   offline walkthrough `scripts/demo.py`.
 - Documentation: user guide, API reference (generated), architecture diagrams, ADRs, dev plan, traceability.
+
+### Fixed
+- Malformed URLs (e.g. an unterminated IPv6 host) are rejected as `invalid_input` instead of `internal_error` (D-005).
+- Arguments of the wrong type or missing required arguments return the structured `invalid_input` error with cause
+  and next step instead of the SDK's raw validation text (D-006, FR-8.3).
+- Token-refresh network failures return `transient_error`; a damaged token store asks for re-authorisation and can
+  still be revoked (D-007).
+- Cache entries older than 7 days are also purged while the server runs, not only at start-up (D-008).
+- `docs/api.md` restored (regenerated with `scripts/gen_api_docs.py`); it had been deleted although the README, user
+  guide and SE-7 reference it.

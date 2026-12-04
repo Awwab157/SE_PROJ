@@ -45,16 +45,22 @@ class Cache:
         return True, json.loads(row["value"])
 
     def put(self, method: str, args: Any, value: Any) -> None:
+        now = self._now()
         with self.db.transaction() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO cache(key, method, value, fetched_at) VALUES (?, ?, ?, ?)",
-                (self.key(method, args), method, json.dumps(value), self._now()),
+                (self.key(method, args), method, json.dumps(value), now),
             )
+            # A long-running server must not keep entries past 7 days until its next restart (D-008).
+            self._purge(conn, now)
+
+    @staticmethod
+    def _purge(conn, now: float) -> int:
+        return conn.execute("DELETE FROM cache WHERE fetched_at < ?", (now - PURGE_SECONDS,)).rowcount
 
     def purge(self) -> int:
         with self.db.transaction() as conn:
-            cur = conn.execute("DELETE FROM cache WHERE fetched_at < ?", (self._now() - PURGE_SECONDS,))
-            return cur.rowcount
+            return self._purge(conn, self._now())
 
     def invalidate(self, methods: list[str]) -> None:
         with self.db.transaction() as conn:
